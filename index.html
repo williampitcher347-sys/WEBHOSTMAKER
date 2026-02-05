@@ -3,34 +3,40 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Firebase Studio GitHub</title>
+<title>WEBMAKER</title>
 <style>
 body { margin:0; font-family: Arial; background:#0b0c1c; color:#00f0ff; }
-header { display:flex; justify-content:space-between; padding:10px 20px; background:#000; }
-header h1 { margin:0; }
-header button { background:#00f0ff; color:#000; border:none; padding:5px 10px; cursor:pointer; margin-left:5px; }
+header { display:flex; justify-content:space-between; align-items:center; padding:10px 20px; background:#000; }
+header h1 { margin:0; font-size:1.5em; }
+header button { background:#00f0ff; color:#000; border:none; padding:6px 12px; cursor:pointer; margin-left:5px; border-radius:3px; font-weight:bold; }
 nav { display:flex; background:#111; }
-nav button { flex:1; padding:12px; background:#111; color:#00f0ff; border:none; font-weight:bold; }
+nav button { flex:1; padding:12px; background:#111; color:#00f0ff; border:none; font-weight:bold; cursor:pointer; }
 nav button.active { background:#00f0ff; color:#000; }
 .tab { display:none; padding:20px; }
 .tab.active { display:block; }
 .site-card { display:flex; justify-content:space-between; align-items:center; border:1px solid #00f0ff; padding:10px; margin-bottom:10px; border-radius:5px; background:#111; }
-.site-card button { margin-left:5px; }
+.site-card button { margin-left:5px; padding:3px 6px; cursor:pointer; border-radius:3px; border:none; background:#00f0ff; color:#000; font-weight:bold; }
 .studio-container { display:flex; gap:20px; flex-wrap:wrap; }
-.canvas-container { flex:2; border:1px solid #00f0ff; background:#111; position:relative; height:400px; }
-.canvas { width:100%; height:100%; position:relative; }
-.properties { flex:1; display:flex; flex-direction:column; gap:10px; }
-.properties input, .properties select { width:100%; }
-.element { position:absolute; padding:5px; border:1px dashed #00f0ff; cursor:move; }
+.canvas-container { flex:2; border:1px solid #00f0ff; background:#111; position:relative; height:500px; }
+.canvas { width:100%; height:100%; position:relative; overflow:hidden; }
+.properties { flex:1; display:flex; flex-direction:column; gap:8px; }
+.properties input, .properties select, .properties textarea { width:100%; padding:5px; border-radius:3px; border:1px solid #00f0ff; background:#111; color:#00f0ff; }
+.properties button { padding:6px 10px; border:none; border-radius:3px; background:#00f0ff; color:#000; font-weight:bold; cursor:pointer; }
+.element { position:absolute; padding:5px; border:1px dashed #00f0ff; cursor:move; user-select:none; }
+.element img { width:100%; height:100%; object-fit:cover; pointer-events:none; }
+#visualScriptContainer { border:1px solid #00f0ff; padding:5px; height:150px; overflow-y:auto; background:#111; }
+.block { border:1px solid #00f0ff; padding:3px 6px; margin:2px 0; background:#000; cursor:pointer; border-radius:3px; }
 </style>
 </head>
 <body>
 
 <header>
-<h1>Firebase Hosting Studio</h1>
+<h1>Offline Web IDE v3</h1>
 <div>
 <button id="downloadSiteBtn">Download Site</button>
-<button id="uploadSiteBtn">Upload Site</button>
+<button id="saveDashboardBtn">Save to Dashboard</button>
+<button id="importSiteBtn">Import .html</button>
+<input type="file" id="importInput" accept=".html" style="display:none">
 </div>
 </header>
 
@@ -41,8 +47,7 @@ nav button.active { background:#00f0ff; color:#000; }
 
 <!-- DASHBOARD -->
 <div id="dashboardTab" class="tab active">
-<input type="file" id="fileInput" style="display:none">
-<button id="addSiteBtn">Upload Existing Website</button>
+<h2>Saved & Imported Sites</h2>
 <div id="sitesContainer"></div>
 </div>
 
@@ -53,6 +58,7 @@ nav button.active { background:#00f0ff; color:#000; }
     <div class="canvas" id="canvas"></div>
   </div>
   <div class="properties">
+    <h3>Element Properties</h3>
     <select id="addElementSelect">
       <option value="">Add Element</option>
       <option value="text">Text</option>
@@ -62,127 +68,116 @@ nav button.active { background:#00f0ff; color:#000; }
     </select>
     <input type="text" id="elementText" placeholder="Text / Image URL">
     <input type="color" id="elementColor" value="#00f0ff">
+    <input type="number" id="elementFontSize" placeholder="Font Size px">
+    <select id="elementFont">
+      <option value="Arial">Arial</option>
+      <option value="Courier New">Courier New</option>
+      <option value="Times New Roman">Times New Roman</option>
+    </select>
+    <input type="color" id="elementBGColor" placeholder="Background Color">
     <input type="number" id="elementX" placeholder="X">
     <input type="number" id="elementY" placeholder="Y">
     <input type="number" id="elementWidth" placeholder="Width">
     <input type="number" id="elementHeight" placeholder="Height">
-    <button id="updateElementBtn">Update</button>
-    <button id="deleteElementBtn">Delete</button>
+    <input type="number" id="elementBorderRadius" placeholder="Border Radius px">
+    <input type="range" id="elementOpacity" min="0" max="1" step="0.1">
+    
+    <h3>Visual Script</h3>
+    <div id="visualScriptContainer"></div>
+    <button id="addAlertBlock">Add Alert Block</button>
+    <button id="addChangeTextBlock">Add Change Text Block</button>
+
+    <button id="updateElementBtn">Update Element</button>
+    <button id="deleteElementBtn">Delete Element</button>
     <input type="file" id="imageUploadInput" style="display:none">
   </div>
 </div>
 </div>
 
-<!-- JS Libraries -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-<!-- Firebase UMD scripts -->
-<script src="https://www.gstatic.com/firebasejs/10.6.1/firebase-app.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.6.1/firebase-database.js"></script>
-
 <script>
-// ------------------ FIREBASE ------------------
-const firebaseConfig = {
-  apiKey: "AIzaSyBVP4_gaa4IXX3fgynE4jJwNYef-SdAVPg",
-  authDomain: "server-setup-d4aa9.firebaseapp.com",
-  databaseURL: "https://server-setup-d4aa9-default-rtdb.firebaseio.com",
-  projectId: "server-setup-d4aa9",
-  storageBucket: "server-setup-d4aa9.firebasestorage.app",
-  messagingSenderId: "146401397323",
-  appId: "1:146401397323:web:ae46e45d7a47b89ecb5bce",
-};
-firebase.initializeApp(firebaseConfig);
-const db = firebase.database();
-
-// ------------------ TABS ------------------
+// ---------------- TABS ----------------
 const dashboardTabBtn = document.getElementById("dashboardTabBtn");
 const studioTabBtn = document.getElementById("studioTabBtn");
 const dashboardTab = document.getElementById("dashboardTab");
 const studioTab = document.getElementById("studioTab");
 dashboardTabBtn.onclick = ()=>{
-  dashboardTab.classList.add("active");
-  studioTab.classList.remove("active");
-  dashboardTabBtn.classList.add("active");
-  studioTabBtn.classList.remove("active");
+  dashboardTab.classList.add("active"); studioTab.classList.remove("active");
+  dashboardTabBtn.classList.add("active"); studioTabBtn.classList.remove("active");
 };
 studioTabBtn.onclick = ()=>{
-  studioTab.classList.add("active");
-  dashboardTab.classList.remove("active");
-  studioTabBtn.classList.add("active");
-  dashboardTabBtn.classList.remove("active");
+  studioTab.classList.add("active"); dashboardTab.classList.remove("active");
+  studioTabBtn.classList.add("active"); dashboardTabBtn.classList.remove("active");
 };
 
-// ------------------ DASHBOARD ------------------
-const addSiteBtn = document.getElementById("addSiteBtn");
-const fileInput = document.getElementById("fileInput");
+// ---------------- DASHBOARD ----------------
+let dashboardSites = JSON.parse(localStorage.getItem("dashboardSites") || "[]");
 const sitesContainer = document.getElementById("sitesContainer");
 
-addSiteBtn.onclick = ()=> fileInput.click();
-
-fileInput.addEventListener("change", async e=>{
-  const file = e.target.files[0];
-  if(!file) return;
-  const text = await file.text();
-  const siteName = prompt("Enter site name:");
-  if(!siteName) return;
-  const siteRef = db.ref("sites").push();
-  siteRef.set({ name: siteName, html: text, createdAt: Date.now() });
-  fileInput.value="";
-});
-
-// Show sites
-db.ref("sites").on("value", snapshot=>{
+function renderDashboard(){
   sitesContainer.innerHTML="";
-  const sites = snapshot.val();
-  if(!sites) return;
-  Object.keys(sites).forEach(siteId=>{
-    const site = sites[siteId];
-    const card = document.createElement("div");
-    card.className="site-card";
+  dashboardSites.forEach((site,index)=>{
+    const card = document.createElement("div"); card.className="site-card";
     card.innerHTML = `<span>${site.name}</span>
       <div>
         <button class="previewBtn">Preview</button>
+        <button class="editBtn">Edit</button>
         <button class="deleteBtn">Delete</button>
       </div>`;
     const previewBtn = card.querySelector(".previewBtn");
+    const editBtn = card.querySelector(".editBtn");
     const deleteBtn = card.querySelector(".deleteBtn");
+
     previewBtn.onclick = ()=>{
       const iframe = document.createElement("iframe");
-      iframe.style.width="100%";
-      iframe.style.height="300px";
-      iframe.srcdoc = site.html;
+      iframe.style.width="100%"; iframe.style.height="300px"; iframe.srcdoc = site.html;
       card.appendChild(iframe);
     };
-    deleteBtn.onclick = ()=> {
+    editBtn.onclick = ()=>{
+      // load into Studio
+      loadWebsiteToStudio(site.html);
+      studioTabBtn.click();
+    };
+    deleteBtn.onclick = ()=>{
       if(confirm(`Delete "${site.name}"?`)){
-        db.ref("sites/"+siteId).remove();
+        dashboardSites.splice(index,1);
+        localStorage.setItem("dashboardSites",JSON.stringify(dashboardSites));
+        renderDashboard();
       }
     };
     sitesContainer.appendChild(card);
   });
-});
+}
+renderDashboard();
 
-// ------------------ STUDIO ------------------
+// ---------------- STUDIO ----------------
 const canvas = document.getElementById("canvas");
 const addElementSelect = document.getElementById("addElementSelect");
 const elementText = document.getElementById("elementText");
 const elementColor = document.getElementById("elementColor");
+const elementFontSize = document.getElementById("elementFontSize");
+const elementFont = document.getElementById("elementFont");
+const elementBGColor = document.getElementById("elementBGColor");
 const elementX = document.getElementById("elementX");
 const elementY = document.getElementById("elementY");
 const elementWidth = document.getElementById("elementWidth");
 const elementHeight = document.getElementById("elementHeight");
+const elementBorderRadius = document.getElementById("elementBorderRadius");
+const elementOpacity = document.getElementById("elementOpacity");
+const visualScriptContainer = document.getElementById("visualScriptContainer");
+const addAlertBlock = document.getElementById("addAlertBlock");
+const addChangeTextBlock = document.getElementById("addChangeTextBlock");
 const updateElementBtn = document.getElementById("updateElementBtn");
 const deleteElementBtn = document.getElementById("deleteElementBtn");
 const imageUploadInput = document.getElementById("imageUploadInput");
-
 let selectedElement = null;
 
-// Drag & Drop
+// ---------------- Helper Functions ----------------
 function makeDraggable(el){
   let offsetX, offsetY;
   el.onmousedown = e=>{
-    selectedElement = el;
-    offsetX = e.offsetX;
-    offsetY = e.offsetY;
+    selectedElement=el;
+    offsetX = e.offsetX; offsetY = e.offsetY;
   };
   document.onmousemove = e=>{
     if(selectedElement){
@@ -193,15 +188,55 @@ function makeDraggable(el){
   document.onmouseup = ()=> selectedElement=null;
 }
 
-// Add elements
+function loadProperties(el){
+  if(!el) return;
+  elementText.value = el.querySelector("img")?.src || el.innerText || "";
+  elementColor.value = el.style.color||"#00f0ff";
+  elementFontSize.value = parseInt(el.style.fontSize)||16;
+  elementFont.value = el.style.fontFamily||"Arial";
+  elementBGColor.value = el.style.background||"#111";
+  elementX.value = parseInt(el.style.left)||0;
+  elementY.value = parseInt(el.style.top)||0;
+  elementWidth.value = parseInt(el.style.width)||100;
+  elementHeight.value = parseInt(el.style.height)||30;
+  elementBorderRadius.value = parseInt(el.style.borderRadius)||0;
+  elementOpacity.value = parseFloat(el.style.opacity)||1;
+  renderBlocks(el);
+}
+
+function renderBlocks(el){
+  visualScriptContainer.innerHTML="";
+  if(!el.dataset.blocks) el.dataset.blocks = JSON.stringify([]);
+  const blocks = JSON.parse(el.dataset.blocks);
+  blocks.forEach((b,i)=>{
+    const div = document.createElement("div"); div.className="block"; div.innerText=b.type + ": " + (b.value||"");
+    div.onclick = ()=>{
+      if(confirm("Delete this block?")){ blocks.splice(i,1); el.dataset.blocks=JSON.stringify(blocks); renderBlocks(el);}
+    };
+    visualScriptContainer.appendChild(div);
+  });
+}
+
+// ---------------- Add Element ----------------
 addElementSelect.onchange = ()=>{
-  const type = addElementSelect.value;
-  if(!type) return;
-  const el = document.createElement("div");
-  el.className="element"; el.dataset.type=type;
-  el.style.left="10px"; el.style.top="10px"; el.style.width="100px"; el.style.height="30px"; el.style.color="#00f0ff";
+  const type = addElementSelect.value; if(!type) return;
+  const el = document.createElement("div"); el.className="element"; el.dataset.type=type; el.dataset.blocks=JSON.stringify([]);
+  el.style.left="10px"; el.style.top="10px"; el.style.width="100px"; el.style.height="30px"; el.style.color="#00f0ff"; el.style.background="#111";
+  
   if(type==="text") el.innerText="Text";
-  if(type==="button"){ el.innerText="Button"; el.style.border="1px solid #00f0ff"; }
+  if(type==="button"){
+    el.innerText="Button"; el.style.border="1px solid #00f0ff";
+    el.onclick = e=>{
+      e.stopPropagation();
+      const blocks = JSON.parse(el.dataset.blocks||"[]");
+      blocks.forEach(b=>{
+        try{
+          if(b.type==="alert") alert(b.value);
+          if(b.type==="changeText" && document.getElementById(b.targetId)) document.getElementById(b.targetId).innerText = b.value;
+        }catch(err){console.log(err);}
+      });
+    };
+  }
   if(type==="div"){ el.style.background="#222"; }
   if(type==="image"){
     el.innerHTML="<img src='' style='width:100%;height:100%;'>";
@@ -213,47 +248,81 @@ addElementSelect.onchange = ()=>{
       reader.readAsDataURL(file);
     };
   }
+
   canvas.appendChild(el);
   makeDraggable(el);
   el.onclick = ()=> { selectedElement=el; loadProperties(el); };
   addElementSelect.value="";
 };
 
-// Load / update properties
-function loadProperties(el){
-  if(!el) return;
-  elementText.value = el.querySelector("img")?.src || el.innerText || "";
-  elementColor.value = el.style.color || "#00f0ff";
-  elementX.value = parseInt(el.style.left);
-  elementY.value = parseInt(el.style.top);
-  elementWidth.value = parseInt(el.style.width);
-  elementHeight.value = parseInt(el.style.height);
-}
+// ---------------- Update & Delete ----------------
 updateElementBtn.onclick = ()=>{
   if(!selectedElement) return;
   if(selectedElement.querySelector("img")) selectedElement.querySelector("img").src = elementText.value;
   else selectedElement.innerText = elementText.value;
   selectedElement.style.color = elementColor.value;
-  selectedElement.style.left = elementX.value+"px";
-  selectedElement.style.top = elementY.value+"px";
-  selectedElement.style.width = elementWidth.value+"px";
-  selectedElement.style.height = elementHeight.value+"px";
+  selectedElement.style.fontSize = elementFontSize.value + "px";
+  selectedElement.style.fontFamily = elementFont.value;
+  selectedElement.style.background = elementBGColor.value;
+  selectedElement.style.left = elementX.value + "px";
+  selectedElement.style.top = elementY.value + "px";
+  selectedElement.style.width = elementWidth.value + "px";
+  selectedElement.style.height = elementHeight.value + "px";
+  selectedElement.style.borderRadius = elementBorderRadius.value + "px";
+  selectedElement.style.opacity = elementOpacity.value;
 };
 deleteElementBtn.onclick = ()=> { if(selectedElement) selectedElement.remove(); selectedElement=null; };
 
-// Generate HTML from Studio
+// ---------------- Visual Script Blocks ----------------
+addAlertBlock.onclick = ()=>{
+  if(!selectedElement) return;
+  const blocks = JSON.parse(selectedElement.dataset.blocks||"[]");
+  const val = prompt("Alert message:"); if(!val) return;
+  blocks.push({type:"alert", value:val});
+  selectedElement.dataset.blocks = JSON.stringify(blocks);
+  renderBlocks(selectedElement);
+};
+addChangeTextBlock.onclick = ()=>{
+  if(!selectedElement) return;
+  const val = prompt("New text value:"); if(!val) return;
+  const target = prompt("Target element ID (optional):"); // use IDs later for multi-element
+  const blocks = JSON.parse(selectedElement.dataset.blocks||"[]");
+  blocks.push({type:"changeText", value:val, targetId: target});
+  selectedElement.dataset.blocks = JSON.stringify(blocks);
+  renderBlocks(selectedElement);
+};
+
+// ---------------- Generate HTML ----------------
 function generateHTML(){
   const elements = canvas.querySelectorAll(".element");
   let html = "<html><body>";
-  elements.forEach(el=>{
-    if(el.querySelector("img")) html += `<img src="${el.querySelector("img").src}" style="position:absolute; left:${el.style.left}; top:${el.style.top}; width:${el.style.width}; height:${el.style.height}">`;
-    else html += `<div style="position:absolute; left:${el.style.left}; top:${el.style.top}; width:${el.style.width}; height:${el.style.height}; color:${el.style.color}; border:${el.style.border||"none"}; background:${el.style.background||"none"}">${el.innerText}</div>`;
+  elements.forEach((el,i)=>{
+    el.id = el.id||("el"+i);
+    if(el.querySelector("img")) html += `<img id="${el.id}" src="${el.querySelector("img").src}" style="position:absolute; left:${el.style.left}; top:${el.style.top}; width:${el.style.width}; height:${el.style.height}; opacity:${el.style.opacity}; border-radius:${el.style.borderRadius};">`;
+    else if(el.dataset.type==="button"){
+      html += `<button id="${el.id}" style="position:absolute; left:${el.style.left}; top:${el.style.top}; width:${el.style.width}; height:${el.style.height}; color:${el.style.color}; font-size:${el.style.fontSize}; font-family:${el.style.fontFamily}; background:${el.style.background}; border:${el.style.border}; border-radius:${el.style.borderRadius}; opacity:${el.style.opacity}">${el.innerText}</button>`;
+      // Add inline script
+      html += `<script>
+        const el = document.getElementById("${el.id}");
+        const blocks = ${el.dataset.blocks};
+        el.onclick = ()=>{
+          blocks.forEach(b=>{
+            try{
+              if(b.type==="alert") alert(b.value);
+              if(b.type==="changeText" && document.getElementById(b.targetId)) document.getElementById(b.targetId).innerText = b.value;
+            }catch(err){console.log(err);}
+          });
+        };
+      </script>`;
+    } else {
+      html += `<div id="${el.id}" style="position:absolute; left:${el.style.left}; top:${el.style.top}; width:${el.style.width}; height:${el.style.height}; color:${el.style.color}; font-size:${el.style.fontSize}; font-family:${el.style.fontFamily}; background:${el.style.background}; border-radius:${el.style.borderRadius}; opacity:${el.style.opacity}">${el.innerText}</div>`;
+    }
   });
   html += "</body></html>";
   return html;
 }
 
-// Download site
+// ---------------- Download ----------------
 document.getElementById("downloadSiteBtn").onclick = ()=>{
   const zip = new JSZip();
   zip.file("index.html", generateHTML());
@@ -265,14 +334,54 @@ document.getElementById("downloadSiteBtn").onclick = ()=>{
   });
 };
 
-// Upload site
-document.getElementById("uploadSiteBtn").onclick = ()=>{
-  const siteName = prompt("Enter site name:");
-  if(!siteName) return;
-  const siteRef = db.ref("sites").push();
-  siteRef.set({ name: siteName, html: generateHTML(), createdAt: Date.now() });
-  alert("Site uploaded!");
+// ---------------- Save to Dashboard ----------------
+document.getElementById("saveDashboardBtn").onclick = ()=>{
+  const name = prompt("Enter site name:"); if(!name) return;
+  dashboardSites.push({name, html:generateHTML()});
+  localStorage.setItem("dashboardSites", JSON.stringify(dashboardSites));
+  renderDashboard();
 };
+
+// ---------------- Import ----------------
+const importInput = document.getElementById("importInput");
+document.getElementById("importSiteBtn").onclick = ()=> importInput.click();
+importInput.onchange = e=>{
+  const file = e.target.files[0]; if(!file) return;
+  const reader = new FileReader();
+  reader.onload = ()=> {
+    const html = reader.result;
+    const name = prompt("Enter site name for import:", file.name);
+    if(!name) return;
+    dashboardSites.push({name, html});
+    localStorage.setItem("dashboardSites", JSON.stringify(dashboardSites));
+    renderDashboard();
+  };
+  reader.readAsText(file);
+};
+
+// ---------------- Load Imported Site to Studio ----------------
+function loadWebsiteToStudio(html){
+  canvas.innerHTML="";
+  // simple parser for <div>, <button>, <img>
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(html, "text/html");
+  doc.body.childNodes.forEach(n=>{
+    if(n.tagName){
+      const el = document.createElement("div"); el.className="element"; el.dataset.blocks=JSON.stringify([]);
+      el.id = n.id||("el"+Math.random());
+      el.style.left=n.style.left; el.style.top=n.style.top; el.style.width=n.style.width; el.style.height=n.style.height;
+      el.style.color=n.style.color; el.style.background=n.style.background; el.style.fontSize=n.style.fontSize;
+      el.style.fontFamily=n.style.fontFamily; el.style.borderRadius=n.style.borderRadius; el.style.opacity=n.style.opacity;
+      if(n.tagName==="IMG"){ el.innerHTML=`<img src="${n.src}" style="width:100%;height:100%;">`; }
+      else if(n.tagName==="BUTTON"){ el.innerText=n.innerText; el.dataset.blocks=JSON.stringify([{type:"alert", value:"Button loaded from import"}]); }
+      else{ el.innerText=n.innerText; }
+      canvas.appendChild(el);
+      makeDraggable(el);
+      el.onclick = ()=> { selectedElement=el; loadProperties(el); };
+    }
+  });
+}
+
 </script>
 </body>
 </html>
